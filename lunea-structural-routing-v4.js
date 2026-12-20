@@ -56,7 +56,7 @@
     document.write('<script src="./lunea-question-casebook-ranker-v1.js?v=101"><\/script>');
     document.write('<script src="./lunea-user-spread-learning-v1.js?v=109"><\/script>');
     document.write('<script src="./lunea-learning-cloud-sync-v1.js?v=104"><\/script>');
-    document.write('<script src="./lunea-ai-spread-preflight-v2.js?v=108"><\/script>');
+    document.write('<script src="./lunea-ai-spread-preflight-v2.js?v=109"><\/script>');
     document.write('<script src="./lunea-reading-flow-v5.js?v=502"><\/script>');
     document.write('<script src="./lunea-transit-range-v1.js?v=1255c1145490"><\/script>');
     document.write('<script src="./lunea-transit-long-run-v1.js?v=1255c1145490"><\/script>');
@@ -82,7 +82,7 @@
     document.write('<script src="./lunea-manual-limit20-v17.js?v=1705"><\/script>');
     document.write('<script src="./lunea-horary-balance-v19-5.js?v=1255c1145490"><\/script>');
     document.write('<script src="./lunea-cardback-restore-v19.js?v=1255c1145490"><\/script>');
-    document.write('<script src="./lunea-universal-ai-opal-v20.js?v=1255c1145490"><\/script>');
+    document.write('<script src="./lunea-universal-ai-opal-v20.js?v=20261221"><\/script>');
     document.write('<script src="./lunea-intimacy-v34.js?v=1255c1145490"><\/script>');
     document.write('<script src="./lunea-intimacy-ai-bridge-v34.js?v=1255c1145490"><\/script>');
     document.write('<script src="./lunea-intimacy-legacy-v35.js?v=1255c1145490"><\/script>');
@@ -126,7 +126,7 @@
     './lunea-question-casebook-ranker-v1.js?v=101',
     './lunea-user-spread-learning-v1.js?v=109',
     './lunea-learning-cloud-sync-v1.js?v=104',
-    './lunea-ai-spread-preflight-v2.js?v=108',
+    './lunea-ai-spread-preflight-v2.js?v=109',
     './lunea-reading-flow-v5.js?v=502',
     './lunea-transit-range-v1.js?v=1255c1145490',
     './lunea-transit-long-run-v1.js?v=1255c1145490',
@@ -152,7 +152,7 @@
     './lunea-manual-limit20-v17.js?v=1705',
     './lunea-horary-balance-v19-5.js?v=1255c1145490',
     './lunea-cardback-restore-v19.js?v=1255c1145490',
-    './lunea-universal-ai-opal-v20.js?v=1255c1145490',
+    './lunea-universal-ai-opal-v20.js?v=20261221',
     './lunea-intimacy-v34.js?v=1255c1145490',
     './lunea-intimacy-ai-bridge-v34.js?v=1255c1145490',
     './lunea-intimacy-legacy-v35.js?v=1255c1145490',
