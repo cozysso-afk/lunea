@@ -45,7 +45,14 @@ const page = await context.newPage();
 page.setDefaultTimeout(25000);
 const pageErrors = [];
 page.on('pageerror', error => pageErrors.push(String(error?.stack || error)));
-page.on('dialog', async dialog => dialog.dismiss());
+// Use only mocked calculations. Never forward fixture details to a live API.
+await context.route(/^https:\/\/lunea-astro-api(?:-v2)?\.onrender\.com\/v1\//, route => route.abort());
+page.on('dialog', async dialog => {
+  if (dialog.type() === 'confirm' && dialog.message().startsWith('이번 페이지에서 루니아 계산 서버에 계산을 요청할까요?')) {
+    return dialog.accept();
+  }
+  return dialog.dismiss();
+});
 
 await context.route('**/lunea-build.json?*', route => route.fulfill({
   status:200,
