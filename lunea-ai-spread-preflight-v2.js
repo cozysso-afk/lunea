@@ -161,7 +161,7 @@
 
 최종 positions는 번호 없는 한국어 문자열 배열로 반환한다. JSON만 출력한다.`;
     const controller=new AbortController();
-    const timer=setTimeout(()=>controller.abort(),45000);
+    const timer=setTimeout(()=>controller.abort(),38000);
     try{
       const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`,{
         method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json'},
