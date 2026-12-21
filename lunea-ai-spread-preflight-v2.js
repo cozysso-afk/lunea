@@ -71,7 +71,7 @@
     for(let item of chunks){
       item=clean(item.replace(/^[-*•·\s]+/,'').replace(/^\d{1,2}\s*[.)]\s+/,'').replace(/^(?:그리고|또한|추가로|마지막으로|그다음(?:으로)?|그럼|근데|그런데)\s*/,''));
       item=item.replace(/[?？]+$/,'').trim();
-      if(item.length<4)continue;
+      if(item.length<4&&!/^(언제|왜|누가|어디|어디서|어떻게|몇 번|이유|시기|방법|속마음|감정|행동|결과|가능성|조언|반응|의도|생각|누구|뭐야|어때)$/.test(item))continue;
       const key=item.toLowerCase().replace(/[^0-9a-z가-힣]+/g,'');
       if(!key||seen.has(key))continue;
       seen.add(key);out.push(item.slice(0,120));
@@ -125,10 +125,127 @@
     }catch(e){console.warn('[LUNEA Preflight V2] casebook lookup failed',e)}
     return {text:'관련 사례 없음',learnedText:'사용자 학습 사례 없음',matches:[],learnedMatches:[],stats:{families:0,utterances:0,learned:0,totalLearned:0}};
   }
+  // Preserve the wording. A condition, a deadline and a requested time
+  // breakdown are different things even when all contain time words.
+  function questionPlan(raw){
+    const q=clean(raw);
+    const deadline=q.match(/(?:(?:20\d\d년\s*)?(?:\d{1,2}월\s*)?\d{1,2}일|(?:이번|다음)\s*(?:주|달|주말)|[월화수목금토일]요일|올해|연말|오늘|내일|\d+월\s*말)\s*(?:까지|이내|안에|전까지)/)?.[0]||'';
+    const context=q.match(/^(.{1,180}?(?:상황에서|조건에서|전제하에|않는다면|않으면|않을 경우|없다면))[, ]*/);
+    const ask=context?q.slice(context[0].length):q;
+    const focus=ask.split(/(?:말고|제외하고|빼고)\s*/).pop();
+    const conditions=[context?.[1],deadline].filter(Boolean);
+    const entries=[];
+    const add=(label,re)=>entries.push({label,re});
+    let title='',intent='',targets=[];
+    const reactionAxes=[
+      [/생각|인식|인상|평가|어떻게\s*보/, '나를 보는 시선과 생각',/생각|인식|인상|평가|시선/],
+      [/감정|기분|마음|호감|느끼/, '나에게 느끼는 감정',/감정|마음|기분|호감/],
+      [/의향|의도|하고\s*싶/, '나에게 다가올 의향',/의향|의도|하고\s*싶/],
+      [/행동(?!\s*의도)|움직임|어떻게\s*할/, '앞으로 내게 보일 행동',/행동|움직임|실행/],
+      [/연락(?:을|이)?\s*(?:할|올|가능|여부|해올)|먼저\s*연락/, '먼저 연락할 가능성',/연락/],
+      [/언제|시기|몇\s*월/, '행동이 나타날 시기',/시기|언제|시점/],
+      [/이유|왜|동기/, '그렇게 하는 이유',/이유|동기|원인/]
+    ].map(([pat,label,re])=>({at:focus.search(pat),label,re})).filter(x=>x.at>=0)
+     .sort((a,b)=>a.at-b.at);
+    const pair=focus.match(/(?:^|\s)([A-Z]|[가-힣]{1,5})\s*(?:와|과|랑|하고|\/|·)\s*([A-Z]|[가-힣]{1,5}?)(?=가|이|는|은|를|을|\s|,)/);
+    const times=[...new Set(focus.match(/지금|오늘|내일|모레|몇\s*시간\s*뒤|\d+\s*시간\s*(?:후|뒤)|다음\s*주/g)||[])];
+    const seen=focus.match(/프사|프로필\s*사진|스토리|게시물|메시지|카톡|문자/);
+    const metric=focus.match(/지지율|매출(?:액)?|조회수|구독자\s*수|합격률|성적|점수|수익률|인기도|인기|판매량/);
+    const trend=focus.match(/시기별|기간별|단계별|월별|주별|분기별/);
+    const contact=focus.match(/연락|답장|전화|답변/);
+    const actor=focus.match(/(?:^|[,\s])([가-힣A-Za-z]{1,8}?)(?:은|는|이|가)\s+(?=.{0,70}(?:제안|만나|연락|전화|답장))/)?.[1];
+    const who=actor==='그'?'그 사람':actor&& !/^(이번|오늘|내일|언제|먼저|어떻|나|내)$/.test(actor)?actor:'상대';
+    if(/24\s*장|각\s*12\s*장/.test(focus))return null;
+    if(/(?:내가|제가)\s*(?:먼저\s*)?(?:연락|답장|전화)/.test(focus)&&times.length<2)return null;
+    if(times.length>=2 && /반응|느낌|받아들/.test(focus) && /답장|연락|보내|말하|제안/.test(focus) && /때|경우|다면|하면|비교|vs/i.test(focus)){
+      title='선택 시점별 상대 반응'; targets=times;
+      const action=contact?.[0]||'제안';
+      for(const time of times)add(time+' '+action+' · 상대의 반응',/반응|받아들|느낌/);
+    }else if(pair && pair[1]!==pair[2] && !/^(나|내|저|생각|감정|기분|현재|지금|오늘|내일)$/.test(pair[1]) &&
+       (/^[A-Z]$/.test(pair[1])||/두\s*사람|각각|두\s*명/.test(focus)) &&
+       /나를|나에|내게|나한테|두\s*사람|각각|상대/.test(focus) && reactionAxes.length){
+      targets=[pair[1],pair[2]];title=targets.join(' · ')+' 동일 항목 비교';
+      for(const t of targets)for(const axis of reactionAxes){
+        const label=contact&&axis.label.includes('시기')?contact[0]+' 시기':axis.label;
+        add(t+' · '+label,axis.re);
+      }
+    }else if(metric&&trend){
+      const subject=metric[0];title=subject+' '+trend[0]+' 흐름';
+      const given=[...new Set(focus.match(/\d{1,2}월|\d분기|\d주차/g)||[])];
+      const span=focus.match(/(\d{1,2})월\s*(?:~|부터|에서|-)\s*(\d{1,2})월/);
+      const periods=span&&+span[2]>+span[1]&&+span[2]<=12?Array.from({length:+span[2]-span[1]+1},(_,i)=>(+span[1]+i)+'월'):given;
+      const length=Number(focus.match(/(\d+)\s*(?:개월|주간|주 동안|달간)/)?.[1]);
+      const units=periods.length>=2?periods:length>=2&&length<=20&&/월별|주별/.test(focus)?Array.from({length},(_,i)=>(i+1)+(trend[0]==='주별'?'주차':'개월차')):trend[0]==='분기별'?['1분기','2분기','3분기','4분기']:
+        trend[0]==='월별'&&/올해|내년|연간/.test(focus)?Array.from({length:12},(_,i)=>(i+1)+'월'):['초반','중반','후반'];
+      targets=units;
+      for(const u of units)add(u+' · '+subject+' 변화 방향',new RegExp(subject));
+      intent=subject+'의 변화 방향을 '+units.join(' → ')+' 순서로 비교';
+    }else if(/제안|약속을?\s*잡|만나자|보자고/.test(focus)&&/할까|할지|올까|가능성|여부|하나|하겠/.test(focus)&&
+         /만나|만남|약속|보자고|식사|데이트/.test(focus)&&!/(내가|제가|나는)\s+.{0,15}제안/.test(focus)){
+      const alone=/단둘|둘이|둘만/.test(focus)?'단둘이 ':'';
+      const personal=/사적|개인적|업무.{0,8}(?:무관|상관없|별개)|일과 무관/.test(ask);
+      title=who+'의 '+alone+'만남 제안 여부';
+      if(personal)add('업무 목적과 사적인 만남을 구분할 단서',/업무|사적/);
+      add(who+' · 먼저 '+alone+'만나자고 할 가능성',/먼저|주도/);
+      add('막연한 말에 그칠 가능성',/그칠|반대|불발|소극|장애/);
+      add([deadline,'날짜나 장소를 정하는 구체적 제안 여부'].filter(Boolean).join(' '),/구체|날짜|장소/);
+    }else if(seen&&/봤|보았|읽었|확인했/.test(focus)&&/봤다면|보았다면|읽었다면|확인했다면|봤으면|읽었으면/.test(focus)){
+      title=seen[0]+' 확인 여부와 확인했을 때의 반응';
+      add(seen[0]+' 확인을 뒷받침하는 단서',/지지|뒷받침/);
+      add(seen[0]+' 미확인 가능성을 뒷받침하는 단서',/미확인|않았|반대/);
+      for(const axis of reactionAxes)add('확인했다면 · '+axis.label.replace('나를 보는 시선과 생각','처음 든 생각').replace('나에게 느끼는 감정','그때의 감정'),axis.re);
+    }else if(contact&&/(?:연락|전화|답장|답변)(?:을|를)?\s*(?:했|한|해온|해준|왔|온)/.test(focus)&&/왜|이유|동기/.test(focus)&&!/(앞으로|또|다시|언제|할까)/.test(focus)){
+      title='이미 있었던 '+contact[0]+'의 이유';
+      add('그때 '+contact[0]+'하게 된 직접적인 계기',/계기|원인/);
+      add('그 '+contact[0]+'으로 기대한 것',/기대|의도|목적|동기/);
+    }else if(contact&&/할까|올까|올지|할지|올까요|올\s*가능성/.test(focus)&&/언제|왜|시기|이유/.test(focus)&&!/(내가|제가)\s/.test(focus)){
+      const act=contact[0];title=who+'의 '+act+' 여부';
+      add([deadline,who+'의',act+' 가능성'].filter(Boolean).join(' '),/가능성|여부/);
+      for(const axis of reactionAxes)if(/시기|이유/.test(axis.label))add(act+'한다면 · '+(axis.label.includes('시기')?'예상 시기':'그 이유'),axis.re);
+    }else if(/문제점|병목|어려움|원인/.test(focus)&&/해결|개선|보완/.test(focus)){
+      const topic=focus.split(/(?:에서|의 |문제점|병목|어려움|원인)/)[0].trim().slice(-28);
+      if(topic){title=topic+' 진단과 개선';add(topic+'의 가장 큰 걸림돌',/걸림돌|원인|문제/);add(topic+'에서 먼저 바꿀 방법',/방법|개선|바꿀/)}
+    }
+    // A second independent question must survive a narrow classifier.
+    const list=String(raw).split(/\n+|(?:^|\s)\d{1,2}[.)]\s+/).map(clean).filter(Boolean);
+    if((!title||/^\d/.test(q))&&list.length>=2&&list.length<=20&&list.every(x=>x.length>1&&/(까|나요|어때|언제|왜|무엇|어떻게|방법|이유|여부|시기|계기|감정|행동|생각|가능성|전망|[?？])$/.test(x))){
+      return {title:'항목별 질문',intent:'원문 순서대로 '+list.length+'가지 질문',conditions,targets:[],entries:list.map(x=>({label:x.replace(/[?？]$/,''),re:null}))};
+    }
+    if(entries.length<2||entries.length>20)return null;
+    return {title,intent:intent||title,conditions,targets,entries};
+  }
+
+  function reconcilePlan(plan,base,result,ai){
+    if(!plan)return result;
+    const {entries,conditions,title,intent,targets}=plan;
+    const labels=entries.map(e=>e.label);
+    const positions=plainPositions(result?.positions);
+    const match=positions.length===entries.length && entries.every(({label,re},i)=>{
+      const target=targets.find(t=>label.startsWith(t+' '));
+      return (!target||positions[i].startsWith(target+' ')) && (!re||re.test(positions[i]));
+    });
+    // Preserve distinct additional requests discovered by the semantic pass.
+    const expanded=Array.isArray(ai?.requestedAxes)&&ai.requestedAxes.length>entries.length&&
+      positions.length>=ai.requestedAxes.length && !targets.length &&
+      entries.every(e=>e.re&&positions.some(p=>e.re.test(p)));
+    const useAI=ai&&!ai.keepBaseline&&(match||expanded)&&!baselineLooksGeneric(result)&&
+      conditions.every(c=>c.length>18||positions.join(' ').includes(c))&&
+      (!/확인했다면/.test(labels.join(' '))||positions.slice(2).every(x=>/다면|경우|으면/.test(x)));
+    const summary=[...conditions,intent].join(' · ');
+    const meta={...result?._luneaPreflight,intentSummary:summary,requestedAxes:labels,
+      targetStructure:targets.join(' / '),primaryIntent:title,timeScope:'',usedBaseline:!useAI};
+    if(useAI)return {...result,_luneaPreflight:{...meta,requestedAxes:expanded?ai.requestedAxes:labels,
+      intentSummary:ai.intentSummary?[...conditions,ai.intentSummary].join(' · '):summary}};
+    return {...base,spreadTitle:title,layoutType:'intent-coverage',positions:normalizePositions(labels),
+      designRationale:summary+' · 질문 항목별 검수',_luneaPreflight:{...meta,coverageRepair:!!ai}};
+  }
   function schema(){
     return {
       type:'OBJECT',
       properties:{
+        situation:{type:'STRING'},
+        constraints:{type:'ARRAY',items:{type:'STRING'}},
+        excludedTopics:{type:'ARRAY',items:{type:'STRING'}},
         intentSummary:{type:'STRING'},
         primaryIntent:{type:'STRING'},
         targetStructure:{type:'STRING'},
@@ -140,7 +257,7 @@
         layoutType:{type:'STRING'},
         positions:{type:'ARRAY',items:{type:'STRING'}}
       },
-      required:['intentSummary','primaryIntent','targetStructure','requestedAxes','timeScope','keepBaseline','spreadTitle','designRationale','layoutType','positions']
+      required:['situation','constraints','excludedTopics','intentSummary','primaryIntent','targetStructure','requestedAxes','timeScope','keepBaseline','spreadTitle','designRationale','layoutType','positions']
     };
   }
 
@@ -151,7 +268,13 @@
     const cases=caseContext(question);
     const structural=isStructural(baseline);
     const avoid=Array.isArray(options.avoid)?options.avoid.join(' / '):'';
-    const prompt=`너는 LUNEA의 타로 해석자가 아니라 '질문 분류기 + 스프레드 편집장'이다.\n\n[질문 원문 — 문장을 예쁘게 고치는 것이 목적이 아니다. 의미와 요구축만 정확히 이해할 것]\n${question}\n\n[현재 LUNEA 후보]\n${JSON.stringify(safeBaseline(baseline),null,2)}\n\n[이 질문과 가까운 LUNEA 내부 사례집]\n${cases.text}\n\n[사용자가 과거에 확정한 학습 사례 — 복사 금지]\n${cases.learnedText}\n\n사례는 정답 템플릿이 아니다. 먼저 현재 질문을 독립적으로 분류하고, 과거 사례에서는 현재 질문과 실제로 겹치는 '대상 구조 / 필요한 축 / 대칭 방식 / 복잡도'만 취사선택한다. 과거 포지션 문구나 카드 수를 통째로 따라 하지 않는다.\n\n[판정 순서]\n1. 사건 단계: 아직 기회 전 / 이미 예정 / 이미 발생 후 / 현재 진행 중을 먼저 구분한다.\n2. 대상 구조: 한 사람 / 두 사람 / 대상 수 미정 / 선택지 / 한 사람에 대한 여러 시나리오를 구분한다.\n3. 질문 기능: 사실·관찰 / 인식 / 감정 / 행동 / 원인 / 시기 / 결과 / 조언 / 비교 / 선택 / 복합을 구분한다.\n4. 사용자가 직접 요구한 정보축을 requestedAxes에 빠짐없이 적는다.\n5. 현재 후보가 그 구조를 정확히 덮으면 keepBaseline=true. 아니면 false로 하고 더 좋은 배열을 작성한다.\n\n[강제 규칙]\n- 오타, 반말, 줄임말, 문장 파편을 허용한다. 문법이 나빠도 핵심 의도를 버리지 않는다.\n- '각각'만으로 두 사람이라 판정하지 않는다.\n- A라는 한 사람 + 지금/몇 시간 뒤/내일/더 늦게 = 한 사람에 대한 시간 시나리오 비교다.\n- 답장 길게/짧게/이모티콘, 카톡/DM/전화처럼 방식이 여러 개여도 사람이 한 명이면 다중 인물이 아니다.\n- A/B 두 사람이 명시된 비교는 선택을 요구하지 않는 한 '누가 더 낫나'로 바꾸지 않는다. 동일 축 대칭을 지킨다.\n- 감정, 생각, 행동 의도, 실제 행동은 서로 다른 축이다.
+    const prompt=`너는 LUNEA의 타로 해석자가 아니라 '질문 분류기 + 스프레드 편집장'이다.\n\n[질문 원문 — 문장을 예쁘게 고치는 것이 목적이 아니다. 의미와 요구축만 정확히 이해할 것]\n${question}\n\n[의미 분석 우선]
+원문 속 사실과 배경은 situation, 유지해야 할 조건(부정·기한·행동 주체)은 constraints, 묻지 말라고 한 내용은 excludedTopics에 분리한다. 배경 자체로 카드를 만들지 않는다.
+각 requestedAxes 항목은 '누가 → 누구에게 / 무엇을 / 어떤 경우에 / 무엇을 묻는지'를 원문에 맞게 구체화한다. 단답형 후속 질문의 생략된 주어와 동사를 앞 문장에서 복원한다. 원문 순서를 지키고 항목별로 별도 카드를 배정한다.
+예: 상대가 내 마음을 어떻게 짐작하는지 ≠ 상대가 나를 좋아하는지. 상대가 한 말을 해석하는 질문 ≠ 그 말대로 행동할지. 만나자고 할지 ≠ 실제 만날지. 기한 안의 발생 여부 ≠ 정확한 시기. 부정 조건을 긍정으로 뒤집지 않는다.
+여러 시점의 변화는 동일 지표를 시점마다 비교한다. 기간 미지정 시 초반·중반·후반처럼 상대적으로 나누고 임의 날짜나 개월 수를 만들지 않는다. 조건부 후속 질문은 '봤다면', '합격한다면'처럼 조건을 명시한다.
+최종 검사: 모든 항목이 카드에 있는가? 조건·주체가 바뀌거나 근거 없는 조언이 들어갔다면 고친다. intentSummary는 사용자가 검수할 수 있는 한 문장으로 쓴다.
+[현재 LUNEA 후보 — 원문과 다르면 무시]\n${JSON.stringify(safeBaseline(baseline),null,2)}\n\n[이 질문과 가까운 LUNEA 내부 사례집]\n${cases.text}\n\n[사용자가 과거에 확정한 학습 사례 — 복사 금지]\n${cases.learnedText}\n\n사례는 정답 템플릿이 아니다. 먼저 현재 질문을 독립적으로 분류하고, 과거 사례에서는 현재 질문과 실제로 겹치는 '대상 구조 / 필요한 축 / 대칭 방식 / 복잡도'만 취사선택한다. 과거 포지션 문구나 카드 수를 통째로 따라 하지 않는다.\n\n[판정 순서]\n1. 사건 단계: 아직 기회 전 / 이미 예정 / 이미 발생 후 / 현재 진행 중을 먼저 구분한다.\n2. 대상 구조: 한 사람 / 두 사람 / 대상 수 미정 / 선택지 / 한 사람에 대한 여러 시나리오를 구분한다.\n3. 질문 기능: 사실·관찰 / 인식 / 감정 / 행동 / 원인 / 시기 / 결과 / 조언 / 비교 / 선택 / 복합을 구분한다.\n4. 사용자가 직접 요구한 정보축을 requestedAxes에 빠짐없이 적는다.\n5. 현재 후보가 그 구조를 정확히 덮으면 keepBaseline=true. 아니면 false로 하고 더 좋은 배열을 작성한다.\n\n[강제 규칙]\n- 오타, 반말, 줄임말, 문장 파편을 허용한다. 문법이 나빠도 핵심 의도를 버리지 않는다.\n- '각각'만으로 두 사람이라 판정하지 않는다.\n- A라는 한 사람 + 지금/몇 시간 뒤/내일/더 늦게 = 한 사람에 대한 시간 시나리오 비교다.\n- 답장 길게/짧게/이모티콘, 카톡/DM/전화처럼 방식이 여러 개여도 사람이 한 명이면 다중 인물이 아니다.\n- A/B 두 사람이 명시된 비교는 선택을 요구하지 않는 한 '누가 더 낫나'로 바꾸지 않는다. 동일 축 대칭을 지킨다.\n- 감정, 생각, 행동 의도, 실제 행동은 서로 다른 축이다.
 - 주어 없이 '~할까/보낼까/신청할까/말할까'로 끝나는 질문은 기본적으로 사용자 본인('나')의 행동 결정이다. 상대가 할지를 묻는 것으로 바꾸지 않는다.
 - 번호(1. 2. 3.)나 줄바꿈으로 나열된 질문은 항목마다 최소 한 포지션을 두고 순서를 지킨다.\n- '봤나/읽었나/들었나/그 계정이 그 사람인가' 같은 사실 불확실 질문은 지지 신호와 반대 신호를 모두 둔다.\n- 사용자가 직접 나열한 항목은 최소 한 포지션씩 보존한다.\n- 질문에 없는 재회, 제3자, 연락, 조언, 운명, 미래를 자동 추가하지 않는다.\n- '현재 상황 / 숨은 변수 / 핵심 조언 / 미래 결과' 같은 범용 자리를 원문 요구축 대신 쓰지 않는다.\n- 시기 질문은 날짜를 창작하지 않는다. 사용자가 준 기간·시나리오는 그대로 보존한다.\n- 사건이 이미 끝났다면 사전 조언 배열로 되돌리지 않는다. 아직 일정도 없다면 사후 평가 배열을 쓰지 않는다.\n- 건강은 진단·예후가 아니라 체감 부담, 생활 리듬, 회복 자원, 객관적 확인 기준만 다룬다.\n- 투자 질문은 가격 예언보다 근거·반증·리스크·판단 기준을 다룬다.\n- 과거 학습 배열은 '정답 복사본'이 아니다. 현재 질문에 필요한 축만 선택하고 불필요한 축은 버린다.\n- 과거 학습의 질문 원문·포지션 원문·배열명·카드 수는 현재 배열 설계 근거로 사용하지 않는다. 카드 수는 오직 현재 질문의 requestedAxes와 구조 복잡도로 결정한다.\n- 질문이 길고 여러 요구를 포함하면 먼저 의미 단위로 쪼개 requestedAxes를 만든 뒤 포지션에 배치한다. 명시된 요구를 카드 수 제한 때문에 임의 삭제하지 않는다.\n- 기본은 2~12장. 다만 현재 질문 자체에 서로 다른 명시 요구축이 13개 이상 분명한 경우에만 최대 20장까지 허용한다. 과거에 15장/20장을 썼다는 이유만으로 긴 배열을 재사용하지 않는다.\n${structural?`- 현재 후보는 LUNEA 구조 강제 결과다. 대상 수와 대칭 접두(예: 'A ·', 'B ·')는 그대로 유지한다. 다만 후보의 축이 질문에 없는 내용(과거 관계, 이별 이유 등)이거나 지나치게 많으면, 카드 수를 질문의 requestedAxes에 맞게 줄이거나 바꿔도 된다.`:''}\n${avoid?`\n[이번 재생성에서 피할 직전 포지션]\n${avoid}\n말만 바꾼 반복 배열을 만들지 않는다.`:''}\n\n[포지션 문구 규칙]
 - 포지션 하나는 카드 위에 붙는 이름표다. 한 가지 축만 담은 짧은 명사구로, 보통 10~28자 안에서 쓴다.
@@ -232,6 +355,7 @@
     // Structural (multi-target) candidates: the AI may change the card count, but it must keep
     // every target the router found (e.g. "A ·" / "B ·" prefixes). Otherwise fall back to baseline.
     if(structural&&ap.length&&!keepsTargets(bp,ap))keep=true;
+    if(!structural&&ap.length>=2&&Array.isArray(ai.requestedAxes)&&bp.length<ai.requestedAxes.length&&ap.length>=ai.requestedAxes.length)keep=false;
     const positions=keep?bp:ap;
     const out={
       ...(baseline||{}),
@@ -257,19 +381,26 @@
   }
 
   async function smartDesign(question,options={}){
-    const q=clean(question);
+    const q=String(question||'').trim();
     if(!q)return typeof baseDesign==='function'?baseDesign.call(this,q):null;
     let baseline=null,baseError=null;
     if(typeof baseDesign==='function'){
       try{baseline=await baseDesign.call(this,q,{localSeed:true})}catch(err){baseError=err;console.warn('[LUNEA Preflight V2] base spread failed; trying question segmentation',err)}
     }
     const segmented=detailedFallback(q,baseline,baseError?'base_error':'baseline_check');
-    const editorBase=segmented||baseline||{spreadTitle:'질문 분해 맞춤 배열',designRationale:'fallback seed',layoutType:'question-segment-seed',positions:questionSegments(q).map((x,i)=>`${i+1}. ${x}`)};
+    const plan=questionPlan(q);
+    const editorBase=plan?{spreadTitle:plan.title,positions:plan.entries.map(e=>e.label),designRationale:[...plan.conditions,plan.intent].join(' · ')}:segmented||baseline||{spreadTitle:'질문 분해 맞춤 배열',designRationale:'fallback seed',layoutType:'question-segment-seed',positions:questionSegments(q).map((x,i)=>`${i+1}. ${x}`)};
     const ai=await askEditor(q,editorBase,options);
     let result=merge(editorBase,ai);
     if(!result||!Array.isArray(result.positions)||result.positions.length<2)result=detailedFallback(q,baseline,'ai_invalid');
     if(!result||!Array.isArray(result.positions)||result.positions.length<2){if(baseError)throw baseError;return baseline}
     if(!ai&&segmented)result=segmented;
+    result=reconcilePlan(plan,editorBase,result,ai);
+    if(!plan&&ai&&result?._luneaPreflight){
+      const meta=result._luneaPreflight;
+      const constraints=Array.isArray(ai.constraints)?ai.constraints.map(clean).filter(Boolean):[];
+      meta.intentSummary=[meta.intentSummary,...constraints.filter(c=>!meta.intentSummary.includes(c))].filter(Boolean).join(' · ');
+    }
     if(!ai&&result){
       const e=W.LUNEA_AI_SPREAD_PREFLIGHT_ERROR;
       const why=!localStorage.getItem('LUNEA_API_KEY')?'API Key 없음':(e?.message?String(e.message).slice(0,80):'응답 없음');
@@ -323,7 +454,7 @@
     const learned=Array.isArray(m.learnedMatches)?m.learnedMatches.length:0;
     const total=Number(m.casebookStats?.totalLearned||0);
     const max=Number(W.LUNEA_SPREAD_LEARNING_V1?.max||1000);
-    const bits=[m.aiUnavailable?`AI 배열 미사용(${m.aiUnavailable}) · 기본 배열 표시 중`:'',m.targetStructure,m.primaryIntent,m.timeScope&&m.timeScope!=='미지정'?`기간: ${m.timeScope}`:'',learned?`내 교정 ${learned}개 반영`:'',total?`학습 누적 ${total}/${max}`:'',matched?`기본 사례 ${matched}개 참조`:''].filter(Boolean);
+    const bits=[m.coverageRepair?'원문 기준 항목 보완':'',m.aiUnavailable?`AI 배열 미사용(${m.aiUnavailable}) · 기본 배열 표시 중`:'',m.targetStructure,m.primaryIntent,m.timeScope&&m.timeScope!=='미지정'?`기간: ${m.timeScope}`:'',learned?`내 교정 ${learned}개 반영`:'',total?`학습 누적 ${total}/${max}`:'',matched?`기본 사례 ${matched}개 참조`:''].filter(Boolean);
     $('luneaSpreadPreviewMeta').textContent=bits.join(' · '); updateCount();
   }
   function snapshot(sp){return{spreadTitle:clean(sp?.spreadTitle),positions:plainPositions(sp?.positions)}}
@@ -375,7 +506,7 @@
     drawBtn.onclick=async function(event){
       const s=getState();
       if(!s||s.__luneaManualMode||!s.isAi)return typeof baseDraw==='function'?baseDraw.call(this,event):undefined;
-      const q=clean($('question')?.value||''); if(!q){alert('질문 원문을 먼저 입력해줘.');$('question')?.focus();return}
+      const q=String($('question')?.value||'').trim(); if(!q){alert('질문 원문을 먼저 입력해줘.');$('question')?.focus();return}
       const label=$('drawLabel'); drawBtn.disabled=true; if(label)label.textContent='질문 사례 매칭 & 배열 검수 중…';
       try{
         const sp=await W.designSpread(q); if(!sp||!Array.isArray(sp.positions)||sp.positions.length<2)throw new Error('배열 결과가 비어 있음');

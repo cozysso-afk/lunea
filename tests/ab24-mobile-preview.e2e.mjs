@@ -7,7 +7,7 @@ const browser=useChromium
   ? await chromium.launch({headless:true,executablePath:'/usr/bin/chromium',args:['--no-sandbox']})
   : await webkit.launch({headless:true});
 
-const question='A와 B 두 사람 중 누가 언제 나에게 먼저 연락할까요?';
+const question='24장으로 A와 B 두 사람 중 누가 언제 나에게 먼저 연락할까요?';
 async function scenario(designerFails) {
   const context=await browser.newContext({viewport:{width:393,height:852},isMobile:true,hasTouch:true,serviceWorkers:'block'});
   const page=await context.newPage();

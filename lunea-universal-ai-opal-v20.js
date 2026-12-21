@@ -155,7 +155,7 @@
   function previewMeta(sp) {
     const meta = sp?._luneaPreflight || {};
     const learned = Array.isArray(meta.learnedMatches) ? meta.learnedMatches.length : 0;
-    return [meta.targetStructure,meta.primaryIntent,meta.timeScope && meta.timeScope !== '미지정' ? `기간: ${meta.timeScope}` : '',learned ? `내 교정 ${learned}개 반영` : '',`${meta.aiUnavailable?`AI 미사용(${meta.aiUnavailable}) · 기본 배열`:"AI 제안"} ${sp?.positions?.length||0}장 · 수동 확장 최대 ${MAX_USER}장`].filter(Boolean).join(' · ');
+    return [meta.targetStructure,meta.primaryIntent,meta.timeScope && meta.timeScope !== '미지정' ? `기간: ${meta.timeScope}` : '',learned ? `내 교정 ${learned}개 반영` : '',`${meta.aiUnavailable?`AI 미사용(${meta.aiUnavailable}) · 기본 배열`:meta.coverageRepair?"원문 기준 항목 보완":"AI 제안"} ${sp?.positions?.length||0}장 · 수동 확장 최대 ${MAX_USER}장`].filter(Boolean).join(' · ');
   }
 
   function openV20Preview(question, initial) {
@@ -325,13 +325,13 @@
       const universal = !!s?.__luneaUniversalAI && !!s?.isAi && !s?.__luneaManualMode;
       if (!universal) return typeof prior === 'function' ? prior.call(this, event) : undefined;
 
-      const question = clean(byId('question')?.value || '');
+      const question = String(byId('question')?.value || '').trim();
       if (!question) {
         alert('질문 원문을 먼저 입력해줘.');
         byId('question')?.focus();
         return;
       }
-      if (isExplicitPairQuestion(question)) return typeof prior === 'function' ? prior.call(this, event) : undefined;
+      if (isExplicitPairQuestion(question) && /24\s*장|각\s*12\s*장/.test(question)) return typeof prior === 'function' ? prior.call(this, event) : undefined;
 
       event?.preventDefault?.();
       const mySession = sessionId();
