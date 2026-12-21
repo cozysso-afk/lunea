@@ -1066,20 +1066,20 @@
     }catch(err){console.warn('[LUNEA V7] repair failed',err);return null}
   }
 
-  async function designSpreadV7(question){
+  async function designSpreadV7(question,options={}){
     const sem=analyze(question);
     W.LUNEA_V7_LAST_SEMANTIC=sem;
     let candidates=localCandidates(sem);
 
     // High-confidence micro questions are deliberately local-first. Gemini may add alternatives,
     // but cannot replace the intent-safe local candidates unless it scores higher.
-    const ai=await geminiCandidates(sem);
+    const ai=options?.localSeed ? [] : await geminiCandidates(sem);
     candidates=dedupeCandidates([...candidates,...ai]);
     if(!candidates.length)throw new Error('스프레드 후보 생성 실패');
 
     let ranked=candidates.map(sp=>({sp,...scoreCandidate(sp,sem)})).sort((a,b)=>b.score-a.score);
     let best=ranked[0];
-    if(best.score<66 && localStorage.getItem('LUNEA_API_KEY')){
+    if(!options?.localSeed && best.score<66 && localStorage.getItem('LUNEA_API_KEY')){
       const repaired=await repairCandidate(sem,best.sp,best.reasons);
       if(repaired){
         const rr={sp:repaired,...scoreCandidate(repaired,sem)};
@@ -1615,19 +1615,19 @@
 
   function axesText(s){return `구조 ${s.axes.structure} · 시간 ${s.axes.time} · 단계 ${s.axes.stage} · 대상 ${s.axes.target}${s.specialty?` · 특화 ${s.specialty}`:''}`;}
 
-  async function designSpreadV72(question){
+  async function designSpreadV72(question,options={}){
     const baseSem=BASE.analyze(question);
     const sem=enrich(baseSem);
     W.LUNEA_V7_LAST_SEMANTIC=baseSem;
     W.LUNEA_V72_LAST_SEMANTIC=sem;
     let c=specialtyCandidates(sem);
-    const hasApi=!!localStorage.getItem('LUNEA_API_KEY');
+    const hasApi=!options?.localSeed && !!localStorage.getItem('LUNEA_API_KEY');
     let aiResult=null;
     // A specialist keyword match is only a candidate in AI custom mode.
     // Read the full original question with the V7 candidate generator and
     // prefer that result when its intent/slot audit is strong enough.
     if(hasApi){
-      aiResult=await oldDesign(question);
+      aiResult=await oldDesign(question,options);
       const aiScore=Number(aiResult?._luneaQualityScore ?? -999);
       const complexRequest=baseSem.slots.length>=2 || baseSem.intentTags.length>=2 || /[\/；;,]|그리고|또한|그다음/.test(baseSem.question);
       if(aiResult && (aiScore>=72 || (complexRequest && aiScore>=66) || !c.length)){
@@ -1639,20 +1639,20 @@
     // V7 기본 엔진이 이미 더 정밀하게 처리하는 질문군은
     // V7.2/7.3의 범용 3카드 fallback으로 덮어쓰지 않는다.
     if(!c.length && ['observation','perception','signal_intent','new_connection','thought_frequency'].includes(baseSem.kind)){
-      const r=aiResult||await oldDesign(question);
+      const r=aiResult||await oldDesign(question,options);
       r.designRationale=`${r.designRationale||'V7 정밀 설계'} · V7.4 메타: ${axesText(sem)}`;
       return r;
     }
     // 주식/주거/커리어/시험의 A-B 비교는 V7 기본 엔진에 이미 도메인 전용 대칭 배열이 있으므로
     // 범용 A/B 템플릿으로 덮지 않는다.
     if(!c.length && baseSem.kind==='choice' && sem.domains.some(d=>['stock','move','career','exam'].includes(d))){
-      const r=aiResult||await oldDesign(question);
+      const r=aiResult||await oldDesign(question,options);
       r.designRationale=`${r.designRationale||'V7 도메인 전용 선택 설계'} · V7.4 메타: ${axesText(sem)}`;
       return r;
     }
     if(!c.length)c=structuralFallback(sem);
     if(!c.length){
-      const r=aiResult||await oldDesign(question);
+      const r=aiResult||await oldDesign(question,options);
       r.designRationale=`${r.designRationale||'V7 기본 설계'} · V7.4 메타: ${axesText(sem)}`;
       return r;
     }

@@ -160,9 +160,11 @@
 - '~에 대한', '~적인', '실제/현실적/핵심' 같은 수식어를 겹쳐 쓰지 않는다. 괄호 설명은 쓰지 않는다.
 
 최종 positions는 번호 없는 한국어 문자열 배열로 반환한다. JSON만 출력한다.`;
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),38000);
     try{
       const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`,{
-        method:'POST',headers:{'Content-Type':'application/json'},
+        method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json'},
         body:JSON.stringify({
           contents:[{parts:[{text:prompt}]}],
           generationConfig:{
@@ -173,21 +175,29 @@
           }
         })
       });
+      if(!res.ok)throw new Error(
+        [401,403].includes(res.status)?'API 키 권한 확인':
+        res.status===429?'호출 한도 초과 · 잠시 후 재시도':
+        res.status===404?'선택 모델 사용 불가':`Gemini HTTP ${res.status}`);
       const data=await res.json();
-      if(data.error)throw new Error(data.error.message||'AI 질문 분류 실패');
-      W.LUNEA_AI_SPREAD_PREFLIGHT_ERROR=null;
-      const raw=data?.candidates?.[0]?.content?.parts?.[0]?.text;
-      if(!raw)return null;
+      const parts=data?.candidates?.[0]?.content?.parts;
+      const raw=(Array.isArray(parts)?parts:[]).filter(p=>!p?.thought && typeof p?.text==='string')
+        .map(p=>p.text).join('').trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi,'');
+      if(!raw)throw new Error('AI 응답 없음');
       const ai=JSON.parse(raw);
+      if(!Array.isArray(ai?.positions)||ai.positions.some(x=>typeof x!=='string')||
+         (!ai.keepBaseline&&normalizePositions(ai.positions).length<2))throw new Error('AI 배열 형식 오류');
+      W.LUNEA_AI_SPREAD_PREFLIGHT_ERROR=null;
       ai.__casebookMatches=cases.matches.map(x=>({id:x.case?.id||'',score:x.score||0,sample:x.sample||''}));
       ai.__learnedMatches=cases.learnedMatches||[];
       ai.__casebookStats=cases.stats;
       return ai;
     }catch(err){
-      console.warn('[LUNEA Preflight V2] AI editor fallback',err);
-      W.LUNEA_AI_SPREAD_PREFLIGHT_ERROR={at:Date.now(),model,message:String(err?.message||err||'')};
+      const message=controller.signal.aborted?'응답 시간 초과':err instanceof SyntaxError?'AI 배열 형식 오류':
+        /^(API 키 권한|호출 한도|선택 모델|Gemini HTTP|AI 응답|AI 배열|개인정보 보호)/.test(err?.message||'')?err.message:'연결 실패';
+      W.LUNEA_AI_SPREAD_PREFLIGHT_ERROR={at:Date.now(),model,message};
       return null;
-    }
+    }finally{clearTimeout(timer)}
   }
 
   function targetPrefixes(positions){
@@ -221,7 +231,7 @@
     if(!ap.length)keep=true;
     // Structural (multi-target) candidates: the AI may change the card count, but it must keep
     // every target the router found (e.g. "A ·" / "B ·" prefixes). Otherwise fall back to baseline.
-    if(structural&&ap.length&&ap.length!==bp.length&&!keepsTargets(bp,ap))keep=true;
+    if(structural&&ap.length&&!keepsTargets(bp,ap))keep=true;
     const positions=keep?bp:ap;
     const out={
       ...(baseline||{}),
@@ -251,7 +261,7 @@
     if(!q)return typeof baseDesign==='function'?baseDesign.call(this,q):null;
     let baseline=null,baseError=null;
     if(typeof baseDesign==='function'){
-      try{baseline=await baseDesign.call(this,q)}catch(err){baseError=err;console.warn('[LUNEA Preflight V2] base spread failed; trying question segmentation',err)}
+      try{baseline=await baseDesign.call(this,q,{localSeed:true})}catch(err){baseError=err;console.warn('[LUNEA Preflight V2] base spread failed; trying question segmentation',err)}
     }
     const segmented=detailedFallback(q,baseline,baseError?'base_error':'baseline_check');
     const editorBase=segmented||baseline||{spreadTitle:'질문 분해 맞춤 배열',designRationale:'fallback seed',layoutType:'question-segment-seed',positions:questionSegments(q).map((x,i)=>`${i+1}. ${x}`)};
