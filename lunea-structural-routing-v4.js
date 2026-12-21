@@ -56,7 +56,7 @@
     document.write('<script src="./lunea-question-casebook-ranker-v1.js?v=101"><\/script>');
     document.write('<script src="./lunea-user-spread-learning-v1.js?v=109"><\/script>');
     document.write('<script src="./lunea-learning-cloud-sync-v1.js?v=104"><\/script>');
-    document.write('<script src="./lunea-ai-spread-preflight-v2.js?v=109"><\/script>');
+    document.write('<script src="./lunea-ai-spread-preflight-v2.js?v=110"><\/script>');
     document.write('<script src="./lunea-reading-flow-v5.js?v=502"><\/script>');
     document.write('<script src="./lunea-transit-range-v1.js?v=1ebe06f3160d"><\/script>');
     document.write('<script src="./lunea-transit-long-run-v1.js?v=1ebe06f3160d"><\/script>');
@@ -76,13 +76,13 @@
     document.write('<script src="./lunea-category-art-v10.js?v=1001"><\/script>');
     document.write('<script src="./lunea-mobile-reading-controls-v12.js?v=1201"><\/script>');
     document.write('<script src="./lunea-opal-light-polish-v13.js?v=1301"><\/script>');
-    document.write('<script src="./lunea-reading-polish-v14.js?v=20261026-ab24-preflight2"><\/script>');
+    document.write('<script src="./lunea-reading-polish-v14.js?v=20261026-ab24-preflight3"><\/script>');
     document.write('<script src="./lunea-timing-moondial-sync-v15.js?v=1502"><\/script>');
     document.write('<script src="./lunea-timing-ab-inline-v16.js?v=1ebe06f3160d"><\/script>');
     document.write('<script src="./lunea-manual-limit20-v17.js?v=1705"><\/script>');
     document.write('<script src="./lunea-horary-balance-v19-5.js?v=1ebe06f3160d"><\/script>');
     document.write('<script src="./lunea-cardback-restore-v19.js?v=1ebe06f3160d"><\/script>');
-    document.write('<script src="./lunea-universal-ai-opal-v20.js?v=1ebe06f3160d"><\/script>');
+    document.write('<script src="./lunea-universal-ai-opal-v20.js?v=20261221intent"><\/script>');
     document.write('<script src="./lunea-intimacy-v34.js?v=1ebe06f3160d"><\/script>');
     document.write('<script src="./lunea-intimacy-ai-bridge-v34.js?v=1ebe06f3160d"><\/script>');
     document.write('<script src="./lunea-intimacy-legacy-v35.js?v=1ebe06f3160d"><\/script>');
@@ -126,7 +126,7 @@
     './lunea-question-casebook-ranker-v1.js?v=101',
     './lunea-user-spread-learning-v1.js?v=109',
     './lunea-learning-cloud-sync-v1.js?v=104',
-    './lunea-ai-spread-preflight-v2.js?v=109',
+    './lunea-ai-spread-preflight-v2.js?v=110',
     './lunea-reading-flow-v5.js?v=502',
     './lunea-transit-range-v1.js?v=1ebe06f3160d',
     './lunea-transit-long-run-v1.js?v=1ebe06f3160d',
@@ -146,13 +146,13 @@
     './lunea-category-art-v10.js?v=1001',
     './lunea-mobile-reading-controls-v12.js?v=1201',
     './lunea-opal-light-polish-v13.js?v=1301',
-    './lunea-reading-polish-v14.js?v=20261026-ab24-preflight2',
+    './lunea-reading-polish-v14.js?v=20261026-ab24-preflight3',
     './lunea-timing-moondial-sync-v15.js?v=1502',
     './lunea-timing-ab-inline-v16.js?v=1ebe06f3160d',
     './lunea-manual-limit20-v17.js?v=1705',
     './lunea-horary-balance-v19-5.js?v=1ebe06f3160d',
     './lunea-cardback-restore-v19.js?v=1ebe06f3160d',
-    './lunea-universal-ai-opal-v20.js?v=1ebe06f3160d',
+    './lunea-universal-ai-opal-v20.js?v=20261221intent',
     './lunea-intimacy-v34.js?v=1ebe06f3160d',
     './lunea-intimacy-ai-bridge-v34.js?v=1ebe06f3160d',
     './lunea-intimacy-legacy-v35.js?v=1ebe06f3160d',

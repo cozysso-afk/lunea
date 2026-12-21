@@ -267,7 +267,7 @@
     const q = clean(question);
     const explicitPair = /(?:\bA\s*(?:와|과|랑|\/|·|및|,|그리고)\s*B\b|A와B|A\/B|A·B|두\s*(?:사람|명|인연|상대|대상)|2\s*(?:사람|명|인연|상대|대상))/i.test(q);
     const peopleCue = /(사람|상대|인연|전남친|전여친|전애인|구남친|구여친|구썸|썸남|썸녀|연인|이성|지인|동료|대상)/i.test(q);
-    return explicitPair && peopleCue;
+    return explicitPair && /24\s*장|각\s*12\s*장/.test(q);
   }
 
 
@@ -507,7 +507,7 @@
     drawBtn.addEventListener('click', async event => {
       const s = getState();
       const q = clean($('question')?.value || '');
-      if (!s?.isAi || !q || !isPairQuestion(q)) return;
+      if (!s?.isAi || s.__luneaManualMode || !q || !isPairQuestion(q)) return;
 
       event.preventDefault();
       event.stopImmediatePropagation();
