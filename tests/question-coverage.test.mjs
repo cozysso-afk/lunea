@@ -42,3 +42,10 @@ for(const k of ['', 'mock']){
   assert.equal(list.length,3);
 }
 assert.equal(calls,7);
+
+key='';
+assert.equal((await design('두 사람이 각각 나를 어떻게 생각하고 얼마나 좋아하는지 궁금해')).length,4);
+assert.equal((await design('A와 B 중 누가 내 프사를 봤을까?')).length,4);
+assert.equal((await design('A가 나를 어떻게 생각하고 앞으로 어떻게 행동할까?')).length,2);
+assert.equal((await design('연락 여부, 시기, 이유, 연락 방법을 각각 알고 싶어')).length,4);
+assert.match((await design('내가 먼저 연락하지 않으면 상대가 먼저 연락할까?'))[1],/않을/);

@@ -130,7 +130,7 @@
   function questionPlan(raw){
     const q=clean(raw);
     const deadline=q.match(/(?:(?:20\d\d년\s*)?(?:\d{1,2}월\s*)?\d{1,2}일|(?:이번|다음)\s*(?:주|달|주말)|[월화수목금토일]요일|올해|연말|오늘|내일|\d+월\s*말)\s*(?:까지|이내|안에|전까지)/)?.[0]||'';
-    const context=q.match(/^(.{1,180}?(?:상황에서|조건에서|전제하에|않는다면|않으면|않을 경우|없다면))[, ]*/);
+    const context=q.match(/^([^?？!]{1,180}?(?:상황에서|조건에서|전제하에|않는다면|않으면|않을 경우|없다면|보낸다면|보내면|말한다면|한다면|했을 때))[, ]*/);
     const ask=context?q.slice(context[0].length):q;
     const focus=ask.split(/(?:말고|제외하고|빼고)\s*/).pop();
     const conditions=[context?.[1],deadline].filter(Boolean);
@@ -139,15 +139,18 @@
     let title='',intent='',targets=[];
     const reactionAxes=[
       [/생각|인식|인상|평가|어떻게\s*보/, '나를 보는 시선과 생각',/생각|인식|인상|평가|시선/],
-      [/감정|기분|마음|호감|느끼/, '나에게 느끼는 감정',/감정|마음|기분|호감/],
-      [/의향|의도|하고\s*싶/, '나에게 다가올 의향',/의향|의도|하고\s*싶/],
+      [/감정|기분|마음|호감|느끼|좋아하/, '나에게 느끼는 감정',/감정|마음|기분|호감/],
+      [/의향|의도|하고\s*싶/, '행동에 옮길 의향',/의향|의도|하고\s*싶/],
       [/행동(?!\s*의도)|움직임|어떻게\s*할/, '앞으로 내게 보일 행동',/행동|움직임|실행/],
-      [/연락(?:을|이)?\s*(?:할|올|가능|여부|해올)|먼저\s*연락/, '먼저 연락할 가능성',/연락/],
+      [/연락(?:을|이)?\s*(?:할(?!\s*(?:의향|의도|마음))|올|가능|여부|해올)|먼저\s*연락(?!할\s*의향)/, /먼저/.test(focus)?'먼저 연락할 가능성':'실제 연락 가능성',/연락/],
+      [/연락\s*(?:방식|방법|경로)|어떤\s*방식/, '연락 방식',/방식|방법|경로/],
+      [/답할|답장할|답장\s*반응|반응할/, '예상되는 응답',/응답|답장|반응/],
+      [/무슨\s*말|내용|뭐라고/, '전하려는 내용',/내용|할 말/],
       [/언제|시기|몇\s*월/, '행동이 나타날 시기',/시기|언제|시점/],
       [/이유|왜|동기/, '그렇게 하는 이유',/이유|동기|원인/]
     ].map(([pat,label,re])=>({at:focus.search(pat),label,re})).filter(x=>x.at>=0)
      .sort((a,b)=>a.at-b.at);
-    const pair=focus.match(/(?:^|\s)([A-Z]|[가-힣]{1,5})\s*(?:와|과|랑|하고|\/|·)\s*([A-Z]|[가-힣]{1,5}?)(?=가|이|는|은|를|을|\s|,)/);
+    const pair=focus.match(/(?:^|\s)([A-Z])\s*(?:와|과|랑|하고|\/|·)\s*([A-Z])/i)||(/두\s*(?:사람|명|상대)/.test(focus)?[null,"A","B"]:null)||focus.match(/(?:^|\s)([A-Z]|[가-힣]{1,5})\s*(?:와|과|랑|하고|\/|·)\s*([A-Z]|[가-힣]{1,5}?)(?=가|이|는|은|를|을|\s|,)/);
     const times=[...new Set(focus.match(/지금|오늘|내일|모레|몇\s*시간\s*뒤|\d+\s*시간\s*(?:후|뒤)|다음\s*주/g)||[])];
     const seen=focus.match(/프사|프로필\s*사진|스토리|게시물|메시지|카톡|문자/);
     const metric=focus.match(/지지율|매출(?:액)?|조회수|구독자\s*수|합격률|성적|점수|수익률|인기도|인기|판매량/);
@@ -155,18 +158,28 @@
     const contact=focus.match(/연락|답장|전화|답변/);
     const actor=focus.match(/(?:^|[,\s])([가-힣A-Za-z]{1,8}?)(?:은|는|이|가)\s+(?=.{0,70}(?:제안|만나|연락|전화|답장))/)?.[1];
     const who=actor==='그'?'그 사람':actor&& !/^(이번|오늘|내일|언제|먼저|어떻|나|내)$/.test(actor)?actor:'상대';
+    const isPair=pair&&pair[1]!==pair[2]&&!/^(나|내|저|생각|감정|기분|현재|지금|오늘|내일|연락|의향|의도|결과|이유|시기|문제점)$/.test(pair[1])&&
+      (/^[A-Z]$/.test(pair[1])||/두\s*사람|각각|두\s*명/.test(focus))&&
+      /나를|나에|내게|나한테|두\s*사람|각각|상대|누가|내\s*(?:프사|스토리)|연락/.test(focus);
+    const observed=seen&&/봤|보았|읽었|확인했/.test(focus);
     if(/24\s*장|각\s*12\s*장/.test(focus))return null;
     if(/(?:내가|제가)\s*(?:먼저\s*)?(?:연락|답장|전화)/.test(focus)&&times.length<2)return null;
     if(times.length>=2 && /반응|느낌|받아들/.test(focus) && /답장|연락|보내|말하|제안/.test(focus) && /때|경우|다면|하면|비교|vs/i.test(focus)){
       title='선택 시점별 상대 반응'; targets=times;
       const action=contact?.[0]||'제안';
       for(const time of times)add(time+' '+action+' · 상대의 반응',/반응|받아들|느낌/);
-    }else if(pair && pair[1]!==pair[2] && !/^(나|내|저|생각|감정|기분|현재|지금|오늘|내일)$/.test(pair[1]) &&
-       (/^[A-Z]$/.test(pair[1])||/두\s*사람|각각|두\s*명/.test(focus)) &&
-       /나를|나에|내게|나한테|두\s*사람|각각|상대/.test(focus) && reactionAxes.length){
+    }else if(isPair&&observed){
+      targets=[pair[1],pair[2]];title=targets.join(' · ')+' '+seen[0]+' 확인 여부';
+      for(const t of targets){
+        add(t+' · '+seen[0]+' 확인을 지지하는 단서',/지지|뒷받침/);
+        add(t+' · '+seen[0]+' 미확인 가능성',/미확인|반대|않았/);
+        for(const axis of reactionAxes)add(t+' · 확인했다면 '+axis.label,axis.re);
+      }
+    }else if(isPair&&reactionAxes.length){
       targets=[pair[1],pair[2]];title=targets.join(' · ')+' 동일 항목 비교';
       for(const t of targets)for(const axis of reactionAxes){
-        const label=contact&&axis.label.includes('시기')?contact[0]+' 시기':axis.label;
+        const label=contact&&axis.label.includes('시기')?contact[0]+' 시기':
+          contact&&axis.label.includes('의향')?contact[0]+' 의향':axis.label;
         add(t+' · '+label,axis.re);
       }
     }else if(metric&&trend){
@@ -187,7 +200,7 @@
       title=who+'의 '+alone+'만남 제안 여부';
       if(personal)add('업무 목적과 사적인 만남을 구분할 단서',/업무|사적/);
       add(who+' · 먼저 '+alone+'만나자고 할 가능성',/먼저|주도/);
-      add('막연한 말에 그칠 가능성',/그칠|반대|불발|소극|장애/);
+      add(/연락만/.test(focus)?'연락만 하고 약속을 잡지 않을 가능성':'막연한 말에 그칠 가능성',/그칠|반대|불발|소극|장애/);
       add([deadline,'날짜나 장소를 정하는 구체적 제안 여부'].filter(Boolean).join(' '),/구체|날짜|장소/);
     }else if(seen&&/봤|보았|읽었|확인했/.test(focus)&&/봤다면|보았다면|읽었다면|확인했다면|봤으면|읽었으면/.test(focus)){
       title=seen[0]+' 확인 여부와 확인했을 때의 반응';
@@ -198,17 +211,25 @@
       title='이미 있었던 '+contact[0]+'의 이유';
       add('그때 '+contact[0]+'하게 된 직접적인 계기',/계기|원인/);
       add('그 '+contact[0]+'으로 기대한 것',/기대|의도|목적|동기/);
-    }else if(contact&&/할까|올까|올지|할지|올까요|올\s*가능성/.test(focus)&&/언제|왜|시기|이유/.test(focus)&&!/(내가|제가)\s/.test(focus)){
+    }else if(contact&&/할까|올까|올지|할지|올까요|올\s*가능성|여부/.test(focus)&&(/언제|왜|시기|이유|방법|방식/.test(focus)||conditions.length)&&!/(내가|제가)\s/.test(focus)){
       const act=contact[0];title=who+'의 '+act+' 여부';
-      add([deadline,who+'의',act+' 가능성'].filter(Boolean).join(' '),/가능성|여부/);
-      for(const axis of reactionAxes)if(/시기|이유/.test(axis.label))add(act+'한다면 · '+(axis.label.includes('시기')?'예상 시기':'그 이유'),axis.re);
+      add([deadline,who+'의',/먼저/.test(focus)?'선제':'',act+' 가능성'].filter(Boolean).join(' '),/가능성|여부/);
+      for(const axis of reactionAxes){
+        if(/시기|이유/.test(axis.label))add(act+'한다면 · '+(axis.label.includes('시기')?'예상 시기':'그 이유'),axis.re);
+        else if(!/연락(?:할)? 가능성/.test(axis.label))add(axis.label,axis.re);
+      }
+      if(entries.length===1)add(act+'으로 이어지지 않을 요인',/않을|반대|제약/);
+    }else if(!isPair&&reactionAxes.length>=2&&/나를|나에|내게|나한테|상대|그가|그는/.test(focus)&&
+       !/추측|짐작|오해|생각한다고|나의 감정|내 마음|내가|내 생각|조언|대응|어떻게 해야/.test(focus)){
+      title='상대의 관점과 반응';
+      for(const axis of reactionAxes)add(axis.label,axis.re);
     }else if(/문제점|병목|어려움|원인/.test(focus)&&/해결|개선|보완/.test(focus)){
       const topic=focus.split(/(?:에서|의 |문제점|병목|어려움|원인)/)[0].trim().slice(-28);
       if(topic){title=topic+' 진단과 개선';add(topic+'의 가장 큰 걸림돌',/걸림돌|원인|문제/);add(topic+'에서 먼저 바꿀 방법',/방법|개선|바꿀/)}
     }
     // A second independent question must survive a narrow classifier.
     const list=String(raw).split(/\n+|(?:^|\s)\d{1,2}[.)]\s+/).map(clean).filter(Boolean);
-    if((!title||/^\d/.test(q))&&list.length>=2&&list.length<=20&&list.every(x=>x.length>1&&/(까|나요|어때|언제|왜|무엇|어떻게|방법|이유|여부|시기|계기|감정|행동|생각|가능성|전망|[?？])$/.test(x))){
+    if((!title||/^\d/.test(q)||list.some(s=>/다른|추가로|별개로/.test(s)))&&list.length>=2&&list.length<=20&&list.every(x=>x.length>1&&/(까|나요|어때|언제|왜|무엇|어떻게|방법|이유|여부|시기|계기|감정|행동|생각|가능성|전망|[?？])$/.test(x))){
       return {title:'항목별 질문',intent:'원문 순서대로 '+list.length+'가지 질문',conditions,targets:[],entries:list.map(x=>({label:x.replace(/[?？]$/,''),re:null}))};
     }
     if(entries.length<2||entries.length>20)return null;
